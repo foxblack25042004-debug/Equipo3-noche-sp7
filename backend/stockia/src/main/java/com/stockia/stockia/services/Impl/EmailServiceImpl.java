@@ -2,6 +2,7 @@ package com.stockia.stockia.services.Impl;
 
 import com.sendgrid.*;
 import com.sendgrid.helpers.mail.Mail;
+import com.sendgrid.helpers.mail.objects.Attachments;
 import com.sendgrid.helpers.mail.objects.Content;
 import com.sendgrid.helpers.mail.objects.Email;
 import com.stockia.stockia.exceptions.EmailSendingException;
@@ -9,11 +10,14 @@ import com.stockia.stockia.services.EmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.Base64;
 import java.util.Map;
 
 @Slf4j
@@ -40,6 +44,11 @@ public class EmailServiceImpl implements EmailService {
             Content content = new Content("text/html", htmlContent);
             Mail mail = new Mail(from, subject, toEmail, content);
 
+            // Agregar imagen inline si es el template de recuperación de contraseña
+            if ("password-recovery".equals(templateName)) {
+                attachInlineImage(mail, "static/images/stockia-dashboard.png", "dashboard-image");
+            }
+
             // Usar la API key de SendGrid desde el entorno (.env en Render)
             SendGrid sg = new SendGrid(sendGridKey);
 
@@ -55,7 +64,8 @@ public class EmailServiceImpl implements EmailService {
 
             if (response.getStatusCode() >= 400) {
                 if (response.getStatusCode() == 401) {
-                    throw new EmailSendingException("SendGrid authentication error: API key inválida o remitente no autorizado");
+                    throw new EmailSendingException(
+                            "SendGrid authentication error: API key inválida o remitente no autorizado");
                 }
                 throw new EmailSendingException("SendGrid error: " + response.getStatusCode());
             }
@@ -65,5 +75,30 @@ public class EmailServiceImpl implements EmailService {
         }
     }
 
+    /**
+     * Adjunta una imagen inline al email para uso con Content-ID (cid:)
+     */
+    private void attachInlineImage(Mail mail, String imagePath, String cid) {
+        try {
+            ClassPathResource resource = new ClassPathResource(imagePath);
+            InputStream inputStream = resource.getInputStream();
+            byte[] imageBytes = inputStream.readAllBytes();
+            String encodedImage = Base64.getEncoder().encodeToString(imageBytes);
+
+            Attachments attachment = new Attachments();
+            attachment.setContent(encodedImage);
+            attachment.setType("image/png");
+            attachment.setFilename("dashboard.png");
+            attachment.setDisposition("inline");
+            attachment.setContentId(cid);
+
+            mail.addAttachments(attachment);
+
+            log.info("Inline image attached: {}", cid);
+        } catch (IOException e) {
+            log.error("Failed to attach inline image: {}", imagePath, e);
+            // No lanzar excepción, el email se enviará sin imagen
+        }
+    }
 
 }
