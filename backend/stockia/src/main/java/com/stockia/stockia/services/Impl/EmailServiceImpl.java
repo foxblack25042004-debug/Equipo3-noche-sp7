@@ -80,9 +80,21 @@ public class EmailServiceImpl implements EmailService {
      */
     private void attachInlineImage(Mail mail, String imagePath, String cid) {
         try {
+            log.info("Attempting to attach inline image from: {}", imagePath);
+
             ClassPathResource resource = new ClassPathResource(imagePath);
+
+            if (!resource.exists()) {
+                log.error("Image resource does not exist: {}", imagePath);
+                return;
+            }
+
             InputStream inputStream = resource.getInputStream();
             byte[] imageBytes = inputStream.readAllBytes();
+            inputStream.close();
+
+            log.info("Image loaded successfully. Size: {} bytes", imageBytes.length);
+
             String encodedImage = Base64.getEncoder().encodeToString(imageBytes);
 
             Attachments attachment = new Attachments();
@@ -90,14 +102,16 @@ public class EmailServiceImpl implements EmailService {
             attachment.setType("image/png");
             attachment.setFilename("dashboard.png");
             attachment.setDisposition("inline");
-            attachment.setContentId(cid);
+            attachment.setContentId(cid); // Sin el prefijo "cid:"
 
             mail.addAttachments(attachment);
 
-            log.info("Inline image attached: {}", cid);
+            log.info("Inline image attached successfully with CID: {}", cid);
         } catch (IOException e) {
-            log.error("Failed to attach inline image: {}", imagePath, e);
+            log.error("Failed to attach inline image from path: {}", imagePath, e);
             // No lanzar excepción, el email se enviará sin imagen
+        } catch (Exception e) {
+            log.error("Unexpected error while attaching inline image: {}", imagePath, e);
         }
     }
 
